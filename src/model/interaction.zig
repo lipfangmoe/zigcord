@@ -20,7 +20,7 @@ pub const Interaction = struct {
     id: Snowflake,
     application_id: Snowflake,
     type: InteractionType,
-    data: ?InteractionData = null,
+    data: InteractionData,
     guild: ?guild.PartialGuild = null,
     guild_id: ?Snowflake = null,
     channel: ?Channel.Partial = null,
@@ -60,20 +60,17 @@ pub const Interaction = struct {
             }
         }
 
-        if (obj.get("data")) |data_value| {
-            switch (interaction.type) {
-                inline else => |interaction_type| {
-                    const data_type_name = @tagName(interaction_type);
-                    const DataT = @FieldType(InteractionData, data_type_name);
-                    if (DataT == void) {
-                        interaction.data = null;
-                    } else {
-                        interaction.data = @unionInit(InteractionData, data_type_name, try std.json.innerParseFromValue(DataT, allocator, data_value, options));
-                    }
-                },
-            }
-        } else {
-            interaction.data = null;
+        switch (interaction.type) {
+            inline else => |interaction_type| {
+                const data_type_name = @tagName(interaction_type);
+                const DataT = @FieldType(InteractionData, data_type_name);
+                if (DataT == void) {
+                    interaction.data = @unionInit(InteractionData, data_type_name, {});
+                } else {
+                    const data_value = obj.get("data") orelse return error.MissingField;
+                    interaction.data = @unionInit(InteractionData, data_type_name, try std.json.innerParseFromValue(DataT, allocator, data_value, options));
+                }
+            },
         }
 
         return interaction;

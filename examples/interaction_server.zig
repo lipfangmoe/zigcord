@@ -45,7 +45,7 @@ pub fn main(init: std.process.Init) !void {
         defer interaction_request.deinit();
         const interaction = interaction_request.interaction;
 
-        switch (interaction.data orelse continue) {
+        switch (interaction.data) {
             .application_command => |cmd| {
                 if (cmd.id == echo_cmd_id) {
                     try executeEchoCommand(&interaction_request, cmd);

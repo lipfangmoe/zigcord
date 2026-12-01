@@ -35,7 +35,7 @@ pub fn main(init: std.process.Init) !void {
 
         switch (event.data) {
             .interaction_create => |interaction| {
-                switch (interaction.data orelse continue) {
+                switch (interaction.data) {
                     .application_command => |cmd| {
                         if (cmd.id == echo_id) {
                             try executeEchoCommand(&endpoint_client, interaction, cmd);
