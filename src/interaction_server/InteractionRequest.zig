@@ -60,7 +60,7 @@ pub fn followupDeleteOriginal(
 pub fn followupNewMessage(
     self: InteractionRequest,
     client: *rest.EndpointClient,
-    body: rest.EndpointClient.EditWebhookMessageJsonBody,
+    body: rest.EndpointClient.ExecuteWebhookJsonBody,
 ) !rest.RestClient.Result(model.Message) {
     return try client.createFollowupMessage(self.interaction.application_id, self.interaction.token, body);
 }
