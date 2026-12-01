@@ -7,6 +7,7 @@ this version contains a minor breaking change that affects everyone, but is extr
 * **kinda-minor breaking change**: changed type of `model.interactions.Interaction.data` to no longer be nullable
 * **minor breaking change**: the new "audio" embed type has been added ([audio link previews](https://docs.discord.com/developers/change-log#audio-link-previews))
 * **minor breaking change**: in accordance with the discord documentation, the "Media" has been renamed/duplicated as "Image" and "Video" (despite the structs being the same)
+* `model.Message.AllowedMentions` has been fixed so that all fields are optional
 * fixed `InteractionRequest.followupNewMessage` to take an `ExecuteWebhookJsonBody`
 * added new `nextEvent()` function, which is a logging+opinionated version of `readEvent` which continues on non-critical errors and returns null on critical errors
   * this allows callers to simply use `while (gateway.nextEvent()) |event| { ... }` instead of `while (true) { gateway.readEvent() catch |err| switch (err) { ... }; ... }`

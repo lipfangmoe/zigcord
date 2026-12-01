@@ -553,10 +553,12 @@ pub const Call = struct {
 };
 
 pub const AllowedMentions = struct {
-    parse: []const AllowedMentionsType,
-    roles: []const Snowflake,
-    users: []const Snowflake,
-    replied_user: bool,
+    parse: ?[]const AllowedMentionsType = null,
+    roles: ?[]const Snowflake = null,
+    users: ?[]const Snowflake = null,
+    replied_user: ?bool = null,
+
+    pub const jsonStringify = jconfig.stringifyWithOmit;
 
     pub const AllowedMentionsType = enum {
         roles,
