@@ -75,17 +75,11 @@ pub fn myLogFn(
 
 # TODO (things i'd like to do before tagging 1.0.0)
 
- - Better error handling to allow to get a `std.json.Value` from http responses if we fail to parse into a static type, similar to gateway
-   - Would allow support for caller handling their own logging, instead of the library logging for them
  - Formal documentation site once the API is stabilized
  - Some way to test endpoints
  - Voice Support
  - HTTP Interaction Server:
    - Standalone HTTPS support (for now, you will need a reverse-proxy to provide HTTPS support)
-   - Cloud function support (i.e. Cloudflare Workers)
+   - Refactor to operate more similar to how `std.http.Server` works (which would then add Cloud Function support)
  - Utilities for managing interactions (i.e. built-in command maps)
- - Add a "bot" module for a more declarative API
-   - Allocates everything by default
-   - No need to manage multiple clients (ie, it has both a EndpointClient and GatewayClient built in to it)
- - Refactor GatewayClient. Not quite sure why (well I *am* doing some kinda crazy comptime stuff), but I'm crashing the non-LLVM Zig Compiler. Will need to file a bug with Zig
  
