@@ -20,7 +20,7 @@ pub fn build(b: *std.Build) !void {
 
     // zig build generate
     const generator_module = b.createModule(.{
-        .root_source_file = b.path("./generate_endpoint_client.zig"),
+        .root_source_file = b.path("generate_endpoint_client.zig"),
         .optimize = .Debug,
         .target = b.graph.host,
     });
@@ -74,28 +74,28 @@ pub fn build(b: *std.Build) !void {
     };
 
     // zig build examples:interaction
-    createExample(b, "interaction", .{ .description = "Builds an example interaction bot", .root_source_file = b.path("./examples/interaction_bot.zig"), .common = common });
+    createExample(b, "interaction", .{ .description = "Builds an example interaction bot", .root_source_file = b.path("examples/interaction_bot.zig"), .common = common });
 
     // zig build examples:gateway
-    createExample(b, "gateway", .{ .description = "Builds an example gateway bot", .root_source_file = b.path("./examples/gateway_bot.zig"), .common = common });
+    createExample(b, "gateway", .{ .description = "Builds an example gateway bot", .root_source_file = b.path("examples/gateway_bot.zig"), .common = common });
 
     // zig build examples:gateway_logger
-    createExample(b, "gateway_logger", .{ .description = "Builds an example gateway bot", .root_source_file = b.path("./examples/gateway_logger_bot.zig"), .common = common });
+    createExample(b, "gateway_logger", .{ .description = "Builds an example gateway bot", .root_source_file = b.path("examples/gateway_logger_bot.zig"), .common = common });
 
     // zig build examples:thumbsup
-    createExample(b, "thumbsup", .{ .description = "Builds an example thumbs-up reaction bot", .root_source_file = b.path("./examples/thumbsup_bot.zig"), .common = common });
+    createExample(b, "thumbsup", .{ .description = "Builds an example thumbs-up reaction bot", .root_source_file = b.path("examples/thumbsup_bot.zig"), .common = common });
 
     // zig build examples:createsticker
-    createExample(b, "createsticker", .{ .description = "Builds an example createsticker reaction bot", .root_source_file = b.path("./examples/createsticker_bot.zig"), .common = common });
+    createExample(b, "createsticker", .{ .description = "Builds an example createsticker reaction bot", .root_source_file = b.path("examples/createsticker_bot.zig"), .common = common });
 
     // zig build examples:async
-    createExample(b, "async", .{ .description = "Builds an bot that uses asynchrony", .root_source_file = b.path("./examples/asynchrony.zig"), .common = common });
+    createExample(b, "async", .{ .description = "Builds an bot that uses asynchrony", .root_source_file = b.path("examples/asynchrony.zig"), .common = common });
 
     // zig build examples:postattachment
-    createExample(b, "postattachment", .{ .description = "Builds a bot that posts an attachment", .root_source_file = b.path("./examples/post_attachment.zig"), .common = common });
+    createExample(b, "postattachment", .{ .description = "Builds a bot that posts an attachment", .root_source_file = b.path("examples/post_attachment.zig"), .common = common });
 
     // zig build examples:interaction_server
-    createExample(b, "interaction_server", .{ .description = "Builds a bot that operates via an interaction server", .root_source_file = b.path("./examples/interaction_server.zig"), .common = common });
+    createExample(b, "interaction_server", .{ .description = "Builds a bot that operates via an interaction server", .root_source_file = b.path("examples/interaction_server.zig"), .common = common });
 }
 
 fn createZigcordModule(b: *std.Build, weebsocket: *std.Build.Module, options: *std.Build.Step.Options, optimize: std.builtin.OptimizeMode, target: std.Build.ResolvedTarget) *std.Build.Module {
