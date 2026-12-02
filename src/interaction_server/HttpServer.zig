@@ -46,12 +46,13 @@ pub fn receiveInteraction(self: *Server, gpa: std.mem.Allocator, io: std.Io) !In
         var stream_reader = conn.reader(io, &stream_reader_buf);
 
         var http_server = std.http.Server.init(&stream_reader.interface, &stream_writer.interface);
-        var http_req = http_server.receiveHead() catch |err| {
+        const http_req = try gpa.create(std.http.Server.Request);
+        http_req.* = http_server.receiveHead() catch |err| {
             logger.warn("error occurred while receiving headers: {}", .{err});
             continue;
         };
         var sig_buf: [64]u8 = undefined;
-        const signature_headers = verify.SignatureHeaders.initFromHttpRequest(&http_req, &sig_buf) catch |err| {
+        const signature_headers = verify.SignatureHeaders.initFromHttpRequest(http_req, &sig_buf) catch |err| {
             logger.warn("error occurred while looking for signature headers: {}", .{err});
             http_req.respond("", .{ .status = .unauthorized }) catch |respond_err| {
                 logger.warn("IO error occurred while writing error response: {}", .{respond_err});
@@ -99,6 +100,7 @@ pub fn receiveInteraction(self: *Server, gpa: std.mem.Allocator, io: std.Io) !In
             return error.InteractionParseError;
         };
         if (req.interaction.type == .ping) {
+            logger.debug("pong", .{});
             try req.respond(.initPong());
             continue;
         }

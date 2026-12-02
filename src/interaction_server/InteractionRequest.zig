@@ -4,19 +4,21 @@ const rest = @import("rest");
 
 arena: std.heap.ArenaAllocator,
 interaction: model.interaction.Interaction,
-http_request: std.http.Server.Request,
+http_request: *std.http.Server.Request,
 
 const InteractionRequest = @This();
 
-pub fn init(alloc: std.mem.Allocator, body: []const u8, http_request: std.http.Server.Request) !InteractionRequest {
+pub fn init(alloc: std.mem.Allocator, body: []const u8, http_request: *std.http.Server.Request) !InteractionRequest {
     var arena = std.heap.ArenaAllocator.init(alloc);
     const interaction = try std.json.parseFromSliceLeaky(model.interaction.Interaction, arena.allocator(), body, .{ .allocate = .alloc_always, .ignore_unknown_fields = true });
 
-    return InteractionRequest{ .arena = arena, .interaction = interaction, .http_request = http_request };
+    return .{ .arena = arena, .interaction = interaction, .http_request = http_request };
 }
 
 pub fn deinit(self: InteractionRequest) void {
+    const gpa = self.arena.child_allocator;
     self.arena.deinit();
+    gpa.destroy(self.http_request);
 }
 
 /// should be called extremely quickly after receiving the request. if you
