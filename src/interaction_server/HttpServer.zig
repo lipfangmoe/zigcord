@@ -16,7 +16,7 @@ const application_public_key_bytes_len = std.crypto.sign.Ed25519.PublicKey.encod
 const application_public_key_hex_len = application_public_key_bytes_len * 2; // requires 2 hex digits to represent 1 byte
 
 pub fn init(io: std.Io, address: std.Io.net.IpAddress, application_public_key_hex: [application_public_key_hex_len]u8) !Server {
-    const net_server = try address.listen(io, .{});
+    const net_server = try address.listen(io, .{ .reuse_address = true });
     var application_public_key_bytes: [application_public_key_bytes_len]u8 = undefined;
     const slice = std.fmt.hexToBytes(&application_public_key_bytes, &application_public_key_hex) catch return error.InvalidApplicationKey;
     if (slice.len != application_public_key_bytes_len) {
