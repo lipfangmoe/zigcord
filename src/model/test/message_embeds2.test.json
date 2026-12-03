@@ -1,0 +1,37 @@
+[
+    {
+        "video": {
+            "width": 1280,
+            "url": "https://www.youtube.com/embed/VYTvDx1c-uY",
+            "placeholder_version": 1,
+            "placeholder": "H/gFDIJUahWMqZNwZjZmf2TwCA==",
+            "height": 720,
+            "flags": 0
+        },
+        "url": "https://www.youtube.com/watch?v=VYTvDx1c-uY",
+        "type": "video",
+        "title": "Trio Dan Heng as Angels of Delusion | HSR x ZZZ Model swap",
+        "thumbnail": {
+            "width": 1280,
+            "url": "https://i.ytimg.com/vi/VYTvDx1c-uY/maxresdefault.jpg",
+            "proxy_url": "https://images-ext-1.discordapp.net/external/rt5_F3KDk5l-s15krkzjlf-X79Xw-y3btQVhKY0CCcE/https/i.ytimg.com/vi/VYTvDx1c-uY/maxresdefault.jpg",
+            "placeholder_version": 1,
+            "placeholder": "H/gFDIJUahWMqZNwZjZmf2TwCA==",
+            "height": 720,
+            "flags": 0,
+            "content_type": "image/jpeg"
+        },
+        "provider": {
+            "url": "https://www.youtube.com",
+            "name": "YouTube"
+        },
+        "id": "1577834178832244941",
+        "description": "This video features three model swaps:\n- Dan Heng as Sunna\n- Dan Heng IL as Aria\n- Dan Heng PT as Nangong Yu\n\n© All rights reserved by miHoYo. Other properties belong to their respective owners.\n#honkaistarrail #hsr #zenlesszonezero #zzz #danheng #danhengil #danhengpt #aria #sunna #nangongyu",
+        "content_scan_version": 4,
+        "color": 16711680,
+        "author": {
+            "url": "https://www.youtube.com/channel/UCI4No3r3X66tSQbVgXse_MA",
+            "name": "NeonTeam"
+        }
+    }
+]

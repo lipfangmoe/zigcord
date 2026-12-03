@@ -292,7 +292,7 @@ pub const Embed = struct {
         width: ?i64 = null,
         content_type: ?[]const u8 = null,
         placeholder: ?[]const u8 = null,
-        placeholder_version: ?[]const u8 = null,
+        placeholder_version: ?i63 = null,
         description: ?[]const u8 = null,
         flags: ?MediaFlags = null,
 
@@ -306,7 +306,7 @@ pub const Embed = struct {
         width: ?i64 = null,
         content_type: ?[]const u8 = null,
         placeholder: ?[]const u8 = null,
-        placeholder_version: ?[]const u8 = null,
+        placeholder_version: ?i63 = null,
         description: ?[]const u8 = null,
         flags: ?MediaFlags = null,
 
@@ -567,7 +567,7 @@ pub const AllowedMentions = struct {
     };
 };
 
-test "embeds" {
+test "poll result" {
     const input =
         \\[{"type":"poll_result","id":"0","fields":[{"value":"redacted","name":"poll_question_text","inline":false},{"value":"redacted","name":"victor_answer_votes","inline":false},{"value":"redacted","name":"total_votes","inline":false},{"value":"redacted","name":"victor_answer_id","inline":false},{"value":"redacted","name":"victor_answer_text","inline":false}],"content_scan_version":0}]
     ;
@@ -575,8 +575,14 @@ test "embeds" {
     try jconfig.testing.expectParsedSuccessfully([]const Embed, std.testing.allocator, input, .{ .ignore_unknown_fields = true });
 }
 
-test "embeds 2" {
+test "embeds" {
     const input = @embedFile("./test/message_embeds.test.json");
+
+    try jconfig.testing.expectParsedSuccessfully([]const Embed, std.testing.allocator, input, .{ .ignore_unknown_fields = true });
+}
+
+test "embeds 2" {
+    const input = @embedFile("./test/message_embeds2.test.json");
 
     try jconfig.testing.expectParsedSuccessfully([]const Embed, std.testing.allocator, input, .{ .ignore_unknown_fields = true });
 }

@@ -1049,6 +1049,7 @@ test "stringify media gallery example" {
             .content_type = "image/jpeg",
             .content_scan_metadata = .{ .flags = .{} },
             .attachment_id = .fromU64(0),
+            .id = .fromU64(0),
         },
         .description = .initSome(null),
         .spoiler = false,
