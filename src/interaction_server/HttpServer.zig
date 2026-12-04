@@ -33,20 +33,27 @@ pub fn deinit(self: *Server, io: std.Io) void {
     self.net_server.deinit(io);
 }
 
-pub fn receiveInteraction(self: *Server, gpa: std.mem.Allocator, io: std.Io) !InteractionRequest {
+pub fn receiveInteraction(self: *Server, _gpa: std.mem.Allocator, io: std.Io) !InteractionRequest {
     while (true) {
+        var arena_impl: std.heap.ArenaAllocator = .init(_gpa);
+        errdefer arena_impl.deinit();
+        const arena = arena_impl.allocator();
+
         var conn = self.net_server.accept(io) catch |err| {
             logger.warn("error occurred while accepting request: {}", .{err});
             continue;
         };
-        var stream_writer_buf: [1000]u8 = undefined;
-        var stream_writer = conn.writer(io, &stream_writer_buf);
+        errdefer conn.close(io);
 
-        var stream_reader_buf: [10000]u8 = undefined;
+        const stream_writer_buf: []u8 = try arena.alloc(u8, 1000);
+        var stream_writer = conn.writer(io, stream_writer_buf);
+
+        var stream_reader_buf: [1000]u8 = undefined;
         var stream_reader = conn.reader(io, &stream_reader_buf);
 
         var http_server = std.http.Server.init(&stream_reader.interface, &stream_writer.interface);
-        const http_req = try gpa.create(std.http.Server.Request);
+        const http_req = try arena.create(std.http.Server.Request);
+
         http_req.* = http_server.receiveHead() catch |err| {
             logger.warn("error occurred while receiving headers: {}", .{err});
             continue;
@@ -68,7 +75,7 @@ pub fn receiveInteraction(self: *Server, gpa: std.mem.Allocator, io: std.Io) !In
             };
             return error.HttpError;
         };
-        const body = body_reader.allocRemaining(gpa, .limited(1024 * 1024)) catch |err| {
+        const body = body_reader.allocRemaining(arena, .limited(1_000_000)) catch |err| {
             logger.err("error occurred while reading request body: {}", .{err});
             http_req.respond("", .{ .status = .internal_server_error }) catch |respond_err| {
                 logger.warn("IO error occurred while writing error response: {}", .{respond_err});
@@ -95,13 +102,14 @@ pub fn receiveInteraction(self: *Server, gpa: std.mem.Allocator, io: std.Io) !In
             }
         };
 
-        var req = InteractionRequest.init(gpa, body, http_req) catch |err| {
+        var req = InteractionRequest.init(arena, body, http_req) catch |err| {
             logger.err("error while parsing interaction: {}", .{err});
             return error.InteractionParseError;
         };
         if (req.interaction.type == .ping) {
             logger.debug("pong", .{});
             try req.respond(.initPong());
+            req.deinit(); // deinits the arena
             continue;
         }
 

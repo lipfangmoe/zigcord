@@ -2,30 +2,28 @@ const std = @import("std");
 const model = @import("model");
 const rest = @import("rest");
 
-arena: std.heap.ArenaAllocator,
+arena: std.mem.Allocator,
 interaction: model.interaction.Interaction,
 http_request: *std.http.Server.Request,
 
 const InteractionRequest = @This();
 
-pub fn init(alloc: std.mem.Allocator, body: []const u8, http_request: *std.http.Server.Request) !InteractionRequest {
-    var arena = std.heap.ArenaAllocator.init(alloc);
-    const interaction = try std.json.parseFromSliceLeaky(model.interaction.Interaction, arena.allocator(), body, .{ .allocate = .alloc_always, .ignore_unknown_fields = true });
+pub fn init(arena: std.mem.Allocator, body: []const u8, http_request: *std.http.Server.Request) !InteractionRequest {
+    const interaction = try std.json.parseFromSliceLeaky(model.interaction.Interaction, arena, body, .{ .allocate = .alloc_always, .ignore_unknown_fields = true });
 
     return .{ .arena = arena, .interaction = interaction, .http_request = http_request };
 }
 
 pub fn deinit(self: InteractionRequest) void {
-    const gpa = self.arena.child_allocator;
-    self.arena.deinit();
-    gpa.destroy(self.http_request);
+    const arena: *std.heap.ArenaAllocator = @ptrCast(@alignCast(self.arena.ptr));
+    arena.deinit();
 }
 
 /// should be called extremely quickly after receiving the request. if you
 /// need more time to respond, respond quickly with a deferred InteractionResponse type,
 /// then use one of the .followup* methods when you're ready to respond.
 pub fn respond(self: *InteractionRequest, response_body: model.interaction.InteractionCallback) !void {
-    const response_body_json = try std.json.Stringify.valueAlloc(self.arena.allocator(), response_body, .{});
+    const response_body_json = try std.json.Stringify.valueAlloc(self.arena, response_body, .{});
     try self.http_request.respond(
         response_body_json,
         .{ .extra_headers = &.{.{ .name = "content-type", .value = "application/json" }} },
