@@ -1,12 +1,13 @@
 # main (pending changes)
 
-this version contains "kinda-minor" breaking changes that affect everyone, but are extremely simple to fix.
+this version contains major breaking changes that affect everyone. these breaking changes should be easy to fix.
 
-* **kinda-minor breaking change**: renamed: `GatewayClient.ReadEvent.event` to `.data`, and changed it's type to no longer be nullable
+* **major breaking change**: renamed: `GatewayClient.ReadEvent.event` to `.data`, and changed it's type to no longer be nullable
   * the type was nullable because the documentation stated `.d` is nullable, but that's just because some events return null, which we already have typed correctly.
   * migration: just rename `.event` to `.data`, and remove your `orelse` clauses
-* **kinda-minor breaking change**: changed type of `model.interactions.Interaction.data` to no longer be nullable
+* **major breaking change**: changed type of `model.interactions.Interaction.data` to no longer be nullable
   * migration: just remove your `orelse` clauses
+* **minor breaking change**: `InteractionRequest.deinit()` now additionally takes a `std.mem.Allocator`, which must be the same allocator used when calling `InteractionServer.receiveInteraction(...)`
 * **minor breaking change**: the new "audio" embed type has been added ([audio link previews](https://docs.discord.com/developers/change-log#audio-link-previews))
 * **minor breaking change**: in accordance with the discord documentation, the "Media" has been renamed/duplicated as "Image" and "Video" (despite the structs being the same)
 * `model.Message.AllowedMentions` has been fixed so that all fields are optional
