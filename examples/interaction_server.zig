@@ -37,12 +37,8 @@ pub fn main(init: std.process.Init) !void {
     const deferred_echo_cmd_id = try registerDeferredEchoCommand(application.id, &endpoints);
 
     while (true) {
-        var raw_arena: std.heap.ArenaAllocator = .init(gpa);
-        defer raw_arena.deinit();
-        const arena = raw_arena.allocator();
-
-        var interaction_request = try server.receiveInteraction(arena, io);
-        defer interaction_request.deinit();
+        var interaction_request = try server.receiveInteraction(gpa, io);
+        defer interaction_request.deinit(gpa);
         const interaction = interaction_request.interaction;
 
         switch (interaction.data) {

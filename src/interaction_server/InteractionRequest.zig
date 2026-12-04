@@ -14,9 +14,10 @@ pub fn init(arena: std.mem.Allocator, body: []const u8, http_request: *std.http.
     return .{ .arena = arena, .interaction = interaction, .http_request = http_request };
 }
 
-pub fn deinit(self: InteractionRequest) void {
+pub fn deinit(self: InteractionRequest, gpa: std.mem.Allocator) void {
     const arena: *std.heap.ArenaAllocator = @ptrCast(@alignCast(self.arena.ptr));
     arena.deinit();
+    gpa.destroy(arena);
 }
 
 /// should be called extremely quickly after receiving the request. if you

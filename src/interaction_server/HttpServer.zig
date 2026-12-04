@@ -36,7 +36,9 @@ pub fn deinit(self: *Server, io: std.Io) void {
 pub fn receiveInteraction(self: *Server, gpa: std.mem.Allocator, io: std.Io) !InteractionRequest {
     while (true) {
         var arena_ownership_changed = false;
-        var arena_impl: std.heap.ArenaAllocator = .init(gpa);
+        var arena_impl = try gpa.create(std.heap.ArenaAllocator);
+        errdefer if (!arena_ownership_changed) gpa.destroy(arena_impl);
+        arena_impl.* = .init(gpa);
         errdefer if (!arena_ownership_changed) arena_impl.deinit();
         const arena = arena_impl.allocator();
 
@@ -110,7 +112,7 @@ pub fn receiveInteraction(self: *Server, gpa: std.mem.Allocator, io: std.Io) !In
         arena_ownership_changed = true;
 
         if (req.interaction.type == .ping) {
-            defer req.deinit();
+            defer req.deinit(gpa);
 
             try req.respond(.initPong());
             continue;
