@@ -33,10 +33,11 @@ pub fn deinit(self: *Server, io: std.Io) void {
     self.net_server.deinit(io);
 }
 
-pub fn receiveInteraction(self: *Server, _gpa: std.mem.Allocator, io: std.Io) !InteractionRequest {
+pub fn receiveInteraction(self: *Server, gpa: std.mem.Allocator, io: std.Io) !InteractionRequest {
     while (true) {
-        var arena_impl: std.heap.ArenaAllocator = .init(_gpa);
-        errdefer arena_impl.deinit();
+        var arena_ownership_changed = false;
+        var arena_impl: std.heap.ArenaAllocator = .init(gpa);
+        errdefer if (!arena_ownership_changed) arena_impl.deinit();
         const arena = arena_impl.allocator();
 
         var conn = self.net_server.accept(io) catch |err| {
@@ -106,10 +107,12 @@ pub fn receiveInteraction(self: *Server, _gpa: std.mem.Allocator, io: std.Io) !I
             logger.err("error while parsing interaction: {}", .{err});
             return error.InteractionParseError;
         };
+        arena_ownership_changed = true;
+
         if (req.interaction.type == .ping) {
-            logger.debug("pong", .{});
+            defer req.deinit();
+
             try req.respond(.initPong());
-            req.deinit(); // deinits the arena
             continue;
         }
 
