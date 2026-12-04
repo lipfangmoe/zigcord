@@ -51,16 +51,19 @@ pub fn receiveInteraction(self: *Server, gpa: std.mem.Allocator, io: std.Io) !In
         const stream_writer_buf: []u8 = try arena.alloc(u8, 1000);
         var stream_writer = conn.writer(io, stream_writer_buf);
 
+        // we only need to read within this function, so this can stay on the stack
         var stream_reader_buf: [1000]u8 = undefined;
         var stream_reader = conn.reader(io, &stream_reader_buf);
 
-        var http_server = std.http.Server.init(&stream_reader.interface, &stream_writer.interface);
-        const http_req = try arena.create(std.http.Server.Request);
+        const http_server = try arena.create(std.http.Server);
+        http_server.* = std.http.Server.init(&stream_reader.interface, &stream_writer.interface);
 
+        const http_req = try arena.create(std.http.Server.Request);
         http_req.* = http_server.receiveHead() catch |err| {
             logger.warn("error occurred while receiving headers: {}", .{err});
             continue;
         };
+
         var sig_buf: [64]u8 = undefined;
         const signature_headers = verify.SignatureHeaders.initFromHttpRequest(http_req, &sig_buf) catch |err| {
             logger.warn("error occurred while looking for signature headers: {}", .{err});
