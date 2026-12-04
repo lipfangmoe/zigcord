@@ -1,5 +1,5 @@
 //! Server which listens for Discord Interactions.
-//! Only need to call `deinit()` if created via `init(Address)`.
+//! Only need to call `deinit()` if created via `init(...)`.
 //! If you have an existing `std.net.Address`, it is okay to create this struct via struct initialization.
 
 const std = @import("std");
@@ -28,7 +28,7 @@ pub fn init(io: std.Io, address: std.Io.net.IpAddress, application_public_key_he
     };
 }
 
-/// Only need to call `deinit()` if created via `init(Address)`
+/// Only need to call `deinit()` if created via `init(...)`
 pub fn deinit(self: *Server, io: std.Io) void {
     self.net_server.deinit(io);
 }
