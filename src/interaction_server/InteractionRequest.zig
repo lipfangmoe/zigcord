@@ -31,6 +31,30 @@ pub fn respond(self: *InteractionRequest, response_body: model.interaction.Inter
     );
 }
 
+/// should be called extremely quickly after receiving the request. if you
+/// need more time to respond, respond quickly with a deferred InteractionResponse type,
+/// then use one of the .followup* methods when you're ready to respond.
+pub fn respondMultipart(self: *InteractionRequest, response_body: rest.EndpointClient.CreateInteractionResponseFormBody) !void {
+    const content_type = self.arena.print("multipart/form-data; boundary={s}", .{rest.multipart_boundary}) catch return std.mem.Allocator.Error.OutOfMemory;
+
+    const transfer_encoding = try rest.multipart.getTransferEncoding(response_body, "files");
+    const content_length = switch (transfer_encoding) {
+        .content_length => |len| len,
+        .chunked => null,
+        .none => unreachable,
+    };
+
+    var buf: [1000]u8 = undefined;
+    const body_writer = try self.http_request.respondStreaming(&buf, .{
+        .content_length = content_length,
+        .respond_options = .{ .extra_headers = &.{.{ .name = "content-type", .value = content_type }} },
+    });
+
+    try body_writer.writer.print("{f}", .{response_body.fmt("files")});
+    try body_writer.flush();
+    try body_writer.end();
+}
+
 /// send a followup request which edits the original message
 pub fn followupEditOriginal(
     self: InteractionRequest,

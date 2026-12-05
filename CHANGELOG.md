@@ -15,6 +15,7 @@ this version contains major breaking changes that affect everyone. these breakin
 * **minor breaking change**: the new "audio" embed type has been added ([audio link previews](https://docs.discord.com/developers/change-log#audio-link-previews))
 * **minor breaking change**: in accordance with the discord documentation, the "Media" has been renamed/duplicated as "Image" and "Video" (despite the structs being the same)
 * many memory issues related to InteractionServer and InteractionRequest have been fixed
+* you can now respond from the InteractionServer with attachments using `request.respondMultipart`
 * `model.Message.AllowedMentions` has been fixed so that all fields are optional
 * fixed `InteractionRequest.followupNewMessage` to take an `ExecuteWebhookJsonBody`
 * added new `nextEvent()` function, which is a logging+opinionated version of `readEvent` which continues on non-critical errors and returns null on critical errors

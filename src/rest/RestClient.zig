@@ -181,7 +181,7 @@ pub fn beginMultipartRequest(
         method,
         url,
         transfer_encoding,
-        std.http.Client.Request.Headers{ .content_type = .{ .override = content_type.written() } },
+        .{ .content_type = .{ .override = content_type.written() } },
         null,
     );
 
