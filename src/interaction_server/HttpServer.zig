@@ -61,7 +61,7 @@ pub const Connection = struct {
         self.stream.close(io);
     }
 
-    const ReceiveError = error{ Unauthorized, ClientExpectingContinue, BodyReadFailed, InvalidPublicKey, InteractionParseError } || std.mem.Allocator.Error || std.http.Server.ReceiveHeadError;
+    const ReceiveError = error{ HeadersReadFailed, InvalidHttpRequest, HttpConnectionClosing, Unauthorized, ClientExpectingContinue, BodyReadFailed, BodyTooLong, InvalidPublicKey, InteractionParseError } || std.mem.Allocator.Error;
     fn receive(self: *Connection, gpa: std.mem.Allocator, application_public_key: std.crypto.sign.Ed25519.PublicKey) ReceiveError!InteractionRequest {
         var arena_impl = try gpa.create(std.heap.ArenaAllocator);
         errdefer gpa.destroy(arena_impl);
@@ -70,10 +70,13 @@ pub const Connection = struct {
         const arena = arena_impl.allocator();
 
         const http_req = try arena.create(std.http.Server.Request);
-        http_req.* = try self.server.receiveHead();
+        http_req.* = self.server.receiveHead() catch |err| switch (err) {
+            error.ReadFailed => return error.HeadersReadFailed,
+            error.HttpHeadersOversize, error.HttpHeadersInvalid, error.HttpRequestTruncated => return error.InvalidHttpRequest,
+            error.HttpConnectionClosing => return error.HttpConnectionClosing,
+        };
 
         var sig_buf: [64]u8 = undefined;
-        // TODO - add everything below to error union
         const signature_headers = verify.SignatureHeaders.initFromHttpRequest(http_req, &sig_buf) catch {
             http_req.respond("", .{ .status = .unauthorized }) catch |respond_err| {
                 logger.warn("IO error occurred while writing unauthorized response: {}", .{respond_err});
@@ -176,23 +179,47 @@ fn drainStream(self: *Server, gpa: std.mem.Allocator, io: std.Io, stream: std.Io
 
     while (true) {
         const req = conn.receive(gpa, self.application_public_key) catch |err| switch (err) {
-            error.ReadFailed, // header read failed
-            => switch (conn.reader.err orelse continue) {},
-            error.BodyReadFailed,
-            => switch (conn.reader.err orelse continue) {},
-            error.OutOfMemory,
-            error.HttpHeadersOversize,
-            error.HttpRequestTruncated,
-            error.HttpHeadersInvalid,
             error.HttpConnectionClosing,
+            => {
+                return;
+            },
+            error.OutOfMemory,
+            error.InvalidHttpRequest,
             error.Unauthorized,
             error.InteractionParseError,
+            error.ClientExpectingContinue,
+            error.BodyTooLong,
             => {
-                logger.warn("error while receiving request: {}... continuing", .{err});
+                logger.warn("error while receiving request: {}", .{err});
                 continue;
             },
             error.InvalidPublicKey,
-            => {},
+            => {
+                std.debug.panic("invalid public key: {b64}", .{self.application_public_key.bytes});
+            },
+            error.HeadersReadFailed,
+            error.BodyReadFailed,
+            => {
+                const inner_err = conn.reader.err orelse {
+                    logger.warn("got {}, but conn.reader.err is not set", .{err});
+                    return;
+                };
+                switch (inner_err) {
+                    error.SystemResources,
+                    error.NetworkDown,
+                    error.AccessDenied,
+                    error.Unexpected,
+                    => {
+                        logger.err("error receiving request: {} ({})", .{ err, inner_err });
+                    },
+                    error.ConnectionResetByPeer,
+                    error.SocketUnconnected,
+                    error.Canceled,
+                    error.ConnectionTimedOut,
+                    => {},
+                }
+                return;
+            },
         };
         self.queue.putOne(io, req) catch return;
     }
