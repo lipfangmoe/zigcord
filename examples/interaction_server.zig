@@ -18,7 +18,7 @@ pub fn main(init: std.process.Init) !void {
 
     var server: zigcord.HttpInteractionServer = undefined;
     try server.init(gpa, io, .{ .ip4 = .loopback(8080) }, public_key);
-    defer server.deinit(gpa, init.io);
+    defer server.deinit(init.io);
 
     const token = init.environ_map.get("TOKEN") orelse {
         std.log.err("TOKEN environment variable is required", .{});
@@ -38,7 +38,7 @@ pub fn main(init: std.process.Init) !void {
     const deferred_echo_cmd_id = try registerDeferredEchoCommand(application.id, &endpoints);
 
     while (true) {
-        var interaction_request = try server.receiveInteraction(gpa, io);
+        var interaction_request = try server.receiveInteraction(io);
         defer interaction_request.deinit(gpa);
         const interaction = interaction_request.interaction;
 

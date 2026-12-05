@@ -1,5 +1,5 @@
 //! Server which listens for Discord Interactions.
-//! If you have an existing `std.net.Address`, it is okay to create this struct via struct initialization.
+//! The pointer to this struct must remain stable.
 
 const std = @import("std");
 
@@ -9,6 +9,7 @@ const InteractionRequest = @import("./InteractionRequest.zig");
 const verify = @import("./verify.zig");
 
 application_public_key: std.crypto.sign.Ed25519.PublicKey,
+gpa: std.mem.Allocator,
 net_server: std.Io.net.Server,
 group: std.Io.Group,
 queue: std.Io.Queue(InteractionRequest),
@@ -24,20 +25,25 @@ pub fn init(self: *Server, gpa: std.mem.Allocator, io: std.Io, address: std.Io.n
     };
     std.debug.assert(slice.len == application_public_key_bytes_len);
 
+    const application_public_key = std.crypto.sign.Ed25519.PublicKey.fromBytes(application_public_key_bytes) catch {
+        std.debug.panic("application public key is not a valid ed25519 public key: {q}", .{application_public_key_hex});
+    };
+
     self.* = .{
+        .application_public_key = application_public_key,
+        .gpa = gpa,
         .net_server = net_server,
-        .application_public_key = std.crypto.sign.Ed25519.PublicKey.fromBytes(application_public_key_bytes) catch return error.InvalidApplicationKey,
         .group = .init,
         .queue = .init(&.{}),
     };
 
-    try self.group.concurrent(io, acceptLoop, .{ self, gpa, io });
+    try self.group.concurrent(io, acceptLoop, .{ self, io });
 }
 
-pub fn deinit(self: *Server, gpa: std.mem.Allocator, io: std.Io) void {
+pub fn deinit(self: *Server, io: std.Io) void {
     self.queue.close(io);
     while (self.queue.getOne(io)) |req| {
-        req.deinit(gpa);
+        req.deinit(self.gpa);
     } else |_| {}
     self.group.cancel(io);
     self.net_server.deinit(io);
@@ -133,7 +139,7 @@ pub const Connection = struct {
     }
 };
 
-fn acceptLoop(self: *Server, gpa: std.mem.Allocator, io: std.Io) void {
+fn acceptLoop(self: *Server, io: std.Io) void {
     while (true) {
         const stream = self.net_server.accept(io) catch |err| switch (err) {
             error.ConnectionAborted,
@@ -166,19 +172,19 @@ fn acceptLoop(self: *Server, gpa: std.mem.Allocator, io: std.Io) void {
         };
         // stream is closed in drainStream()
 
-        self.group.concurrent(io, drainStream, .{ self, gpa, io, stream }) catch {
+        self.group.concurrent(io, drainStream, .{ self, io, stream }) catch {
             std.log.err("unable to accept concurrency, request dropped", .{});
         };
     }
 }
 
-fn drainStream(self: *Server, gpa: std.mem.Allocator, io: std.Io, stream: std.Io.net.Stream) void {
+fn drainStream(self: *Server, io: std.Io, stream: std.Io.net.Stream) void {
     var conn: Connection = undefined;
     conn.init(io, stream);
     defer conn.close(io);
 
     while (true) {
-        const req = conn.receive(gpa, self.application_public_key) catch |err| switch (err) {
+        const req = conn.receive(self.gpa, self.application_public_key) catch |err| switch (err) {
             error.HttpConnectionClosing,
             => {
                 return;
@@ -227,11 +233,11 @@ fn drainStream(self: *Server, gpa: std.mem.Allocator, io: std.Io, stream: std.Io
 
 const ReceiveInteractionError = std.Io.QueueClosedError || std.Io.Cancelable;
 
-pub fn receiveInteraction(self: *Server, gpa: std.mem.Allocator, io: std.Io) ReceiveInteractionError!InteractionRequest {
+pub fn receiveInteraction(self: *Server, io: std.Io) ReceiveInteractionError!InteractionRequest {
     while (true) {
         var req = try self.queue.getOne(io);
         if (req.interaction.type == .ping) {
-            defer req.deinit(gpa);
+            defer req.deinit(self.gpa);
             req.respond(.initPong()) catch |err| {
                 logger.warn("error responding to ping: {}", .{err});
             };

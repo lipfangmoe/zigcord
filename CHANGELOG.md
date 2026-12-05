@@ -7,10 +7,14 @@ this version contains major breaking changes that affect everyone. these breakin
   * migration: just rename `.event` to `.data`, and remove your `orelse` clauses
 * **major breaking change**: changed type of `model.interactions.Interaction.data` to no longer be nullable
   * migration: just remove your `orelse` clauses
+* **major breaking change**: `HttpInteractionServer.init()` has been changed from a traditional `.init()` function to one which takes a `*HttpInteractionServer`
+  * migration: instead of doing `var server: HttpInteractionServer = try .init(...)`, do `var server: HttpInteractionServer = undefined; try server.init(...)`
+* **minor breaking change**: `HttpInteractionServer.init()` now takes an allocator
+* **minor breaking change**: `HttpInteractionServer.receiveInteraction()`/`HttpInteractionServer.deinit()` no longer take allocators
 * **minor breaking change**: `InteractionRequest.deinit()` now additionally takes a `std.mem.Allocator`, which must be the same allocator used when calling `InteractionServer.receiveInteraction(...)`
-  * relatedly, many memory issues related to InteractionServer and InteractionRequest have been fixed
 * **minor breaking change**: the new "audio" embed type has been added ([audio link previews](https://docs.discord.com/developers/change-log#audio-link-previews))
 * **minor breaking change**: in accordance with the discord documentation, the "Media" has been renamed/duplicated as "Image" and "Video" (despite the structs being the same)
+* many memory issues related to InteractionServer and InteractionRequest have been fixed
 * `model.Message.AllowedMentions` has been fixed so that all fields are optional
 * fixed `InteractionRequest.followupNewMessage` to take an `ExecuteWebhookJsonBody`
 * added new `nextEvent()` function, which is a logging+opinionated version of `readEvent` which continues on non-critical errors and returns null on critical errors
