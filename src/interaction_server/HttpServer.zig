@@ -19,10 +19,10 @@ const application_public_key_hex_len = application_public_key_bytes_len * 2; // 
 pub fn init(self: *Server, gpa: std.mem.Allocator, io: std.Io, address: std.Io.net.IpAddress, application_public_key_hex: [application_public_key_hex_len]u8) !void {
     const net_server = try address.listen(io, .{ .reuse_address = true });
     var application_public_key_bytes: [application_public_key_bytes_len]u8 = undefined;
-    const slice = std.fmt.hexToBytes(&application_public_key_bytes, &application_public_key_hex) catch return error.InvalidApplicationKey;
-    if (slice.len != application_public_key_bytes_len) {
-        return error.InvalidApplicationKey;
-    }
+    const slice = std.fmt.hexToBytes(&application_public_key_bytes, &application_public_key_hex) catch {
+        std.debug.panic("application public key should be valid hexadecimal: {q}", .{application_public_key_hex});
+    };
+    std.debug.assert(slice.len == application_public_key_bytes_len);
 
     self.* = .{
         .net_server = net_server,
