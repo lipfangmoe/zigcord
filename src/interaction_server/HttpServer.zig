@@ -212,12 +212,15 @@ fn drainStream(self: *Server, io: std.Io, stream: std.Io.net.Stream) void {
                     error.Unexpected,
                     => {
                         logger.err("error receiving request: {} ({})", .{ err, inner_err });
+                        return;
                     },
                     error.ConnectionResetByPeer,
                     error.SocketUnconnected,
                     error.Canceled,
                     error.ConnectionTimedOut,
-                    => {},
+                    => {
+                        return;
+                    },
                 }
                 return;
             },
