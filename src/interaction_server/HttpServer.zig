@@ -63,10 +63,6 @@ pub const Connection = struct {
         self.server = .init(&self.reader.interface, &self.writer.interface);
     }
 
-    pub fn close(self: *Connection, io: std.Io) void {
-        self.stream.close(io);
-    }
-
     const ReceiveError = error{ HeadersReadFailed, InvalidHttpRequest, HttpConnectionClosing, Unauthorized, ClientExpectingContinue, BodyReadFailed, BodyTooLong, InvalidPublicKey, InteractionParseError } || std.mem.Allocator.Error;
     fn receive(self: *Connection, gpa: std.mem.Allocator, application_public_key: std.crypto.sign.Ed25519.PublicKey) ReceiveError!InteractionRequest {
         var arena_impl = try gpa.create(std.heap.ArenaAllocator);
@@ -170,10 +166,10 @@ fn acceptLoop(self: *Server, io: std.Io) void {
                 return;
             },
         };
-        // stream is closed in drainStream()
 
         self.group.concurrent(io, drainStream, .{ self, io, stream }) catch {
             std.log.err("unable to accept concurrency, request dropped", .{});
+            stream.close(io);
         };
     }
 }
@@ -181,7 +177,6 @@ fn acceptLoop(self: *Server, io: std.Io) void {
 fn drainStream(self: *Server, io: std.Io, stream: std.Io.net.Stream) void {
     var conn: Connection = undefined;
     conn.init(io, stream);
-    defer conn.close(io);
 
     while (true) {
         const req = conn.receive(self.gpa, self.application_public_key) catch |err| switch (err) {
