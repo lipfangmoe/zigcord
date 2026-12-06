@@ -35,8 +35,8 @@ pub fn initWithConfig(io: std.Io, allocator: std.mem.Allocator, auth: Authorizat
     };
 }
 
-pub const BeginRequestError = error{ OutOfMemory, Canceled, OpenError, RequestSendBodyError };
-pub const WaitForResponseError = error{ OutOfMemory, Canceled, RequestFinishError, ResponseReceiveHeadError, ResponseReadError, ResponseJsonParseError };
+pub const BeginRequestError = error{ OutOfMemory, Canceled, Retry, OpenError, RequestSendBodyError };
+pub const WaitForResponseError = error{ OutOfMemory, Canceled, Retry, RequestFinishError, ResponseReceiveHeadError, ResponseReadError, ResponseJsonParseError };
 pub const RequestError = BeginRequestError || WaitForResponseError;
 
 fn setupRequest(
@@ -231,19 +231,12 @@ pub fn request(self: *RestClient, comptime ResponseT: type, method: std.http.Met
     defer http_request.deinit();
 
     switch (method) {
-        .GET, .DELETE => http_request.sendBodiless() catch |err| switch (err) {
-            error.WriteFailed => return reduceSendRequestError(&http_request),
-        },
-        .POST, .PUT, .PATCH => http_request.sendBodyComplete("") catch |err| switch (err) {
-            error.WriteFailed => return reduceSendRequestError(&http_request),
-        },
+        .GET, .DELETE => http_request.sendBodiless() catch |err| return reduceSendRequestError(&http_request, err),
+        .POST, .PUT, .PATCH => http_request.sendBodyComplete("") catch |err| return reduceSendRequestError(&http_request, err),
         else => return error.RequestSendBodyError, // unsupported http method
     }
 
-    var response = http_request.receiveHead(&.{}) catch |err| switch (err) {
-        error.Canceled => return error.Canceled,
-        else => return reduceReceiveHeadError(&http_request),
-    };
+    var response = http_request.receiveHead(&.{}) catch |err| return reduceReceiveHeadError(&http_request, err);
 
     return try handleResponse(self.allocator, self.config, ResponseT, &response);
 }
@@ -262,10 +255,7 @@ pub fn requestWithAuditLogReason(self: *RestClient, comptime ResponseT: type, me
     http_request.sendBodiless() catch |err| switch (err) {
         error.WriteFailed => return reduceSendRequestError(&http_request),
     };
-    var response = http_request.receiveHead(&.{}) catch |err| switch (err) {
-        error.Canceled => return error.Canceled,
-        else => return reduceReceiveHeadError(&http_request),
-    };
+    var response = http_request.receiveHead(&.{}) catch |err| return reduceReceiveHeadError(&http_request, err);
 
     return try handleResponse(self.allocator, self.config, ResponseT, &response);
 }
@@ -281,10 +271,7 @@ pub fn requestWithBody(self: *RestClient, comptime ResponseT: type, method: std.
     http_request.sendBodyComplete(body) catch |err| switch (err) {
         error.WriteFailed => return reduceSendRequestError(&http_request),
     };
-    var response = http_request.receiveHead(&.{}) catch |err| switch (err) {
-        error.Canceled => return error.Canceled,
-        else => return reduceReceiveHeadError(&http_request),
-    };
+    var response = http_request.receiveHead(&.{}) catch |err| return reduceReceiveHeadError(&http_request, err);
 
     return try handleResponse(self.allocator, self.config, ResponseT, &response);
 }
@@ -303,10 +290,7 @@ pub fn requestWithBodyAndAuditLogReason(self: *RestClient, comptime ResponseT: t
     http_request.sendBodyComplete(body) catch |err| switch (err) {
         error.WriteFailed => return reduceSendRequestError(&http_request),
     };
-    var response = http_request.receiveHead(&.{}) catch |err| switch (err) {
-        error.Canceled => return error.Canceled,
-        else => return reduceReceiveHeadError(&http_request),
-    };
+    var response = http_request.receiveHead(&.{}) catch |err| return reduceReceiveHeadError(&http_request, err);
 
     return try handleResponse(self.allocator, self.config, ResponseT, &response);
 }
@@ -320,13 +304,8 @@ pub fn requestWithJsonBody(self: *RestClient, comptime ResponseT: type, method: 
     var http_request = try self.setupRequest(&buf, method, url, .{ .content_length = stringified_body.len }, null, null);
     defer http_request.deinit();
 
-    http_request.sendBodyComplete(stringified_body) catch |err| switch (err) {
-        error.WriteFailed => return reduceSendRequestError(&http_request),
-    };
-    var response = http_request.receiveHead(&.{}) catch |err| switch (err) {
-        error.Canceled => return error.Canceled,
-        else => return reduceReceiveHeadError(&http_request),
-    };
+    http_request.sendBodyComplete(stringified_body) catch |err| return reduceSendRequestError(&http_request, err);
+    var response = http_request.receiveHead(&.{}) catch |err| return reduceReceiveHeadError(&http_request, err);
 
     return try handleResponse(self.allocator, self.config, ResponseT, &response);
 }
@@ -356,10 +335,7 @@ pub fn requestWithJsonBodyAndAuditLogReason(
     http_request.sendBodyComplete(stringified_body) catch |err| switch (err) {
         error.WriteFailed => return reduceSendRequestError(&http_request),
     };
-    var response = http_request.receiveHead(&.{}) catch |err| switch (err) {
-        error.Canceled => return error.Canceled,
-        else => return reduceReceiveHeadError(&http_request),
-    };
+    var response = http_request.receiveHead(&.{}) catch |err| return reduceReceiveHeadError(&http_request, err);
 
     return try handleResponse(self.allocator, self.config, ResponseT, &response);
 }
@@ -402,29 +378,42 @@ fn reduceJsonParseError(err: RawJsonParseError) WaitForResponseError {
     }
 }
 
-fn reduceSendRequestError(req: *const std.http.Client.Request) BeginRequestError {
-    // try to forward a `error.Canceled` if possible
-    if (req.connection) |conn| {
-        if (conn.stream_writer.err) |err2| {
-            switch (err2) {
-                error.Canceled => return error.Canceled,
-                else => {},
+fn reduceSendRequestError(req: *const std.http.Client.Request, err: std.Io.Writer.Error) BeginRequestError {
+    switch (err) {
+        error.WriteFailed => {
+            // try to forward a `error.Canceled` if possible
+            if (req.connection) |conn| {
+                if (conn.stream_writer.err) |err2| {
+                    switch (err2) {
+                        error.Canceled => return error.Canceled,
+                        error.ConnectionRefused, error.ConnectionResetByPeer, error.ConnectionTimedOut => return error.Retry,
+                        else => {},
+                    }
+                }
             }
-        }
+        },
     }
 
     return error.RequestSendBodyError;
 }
 
-fn reduceReceiveHeadError(req: *const std.http.Client.Request) WaitForResponseError {
-    // try to forward a `error.Canceled` if possible
-    if (req.connection) |conn| {
-        if (conn.stream_reader.err) |err2| {
-            switch (err2) {
-                error.Canceled => return error.Canceled,
-                else => {},
+fn reduceReceiveHeadError(req: *const std.http.Client.Request, err: std.http.Client.Request.ReceiveHeadError) WaitForResponseError {
+    shared.logger.debug("err: {t}", .{err});
+    switch (err) {
+        error.HttpConnectionClosing => return error.Retry,
+        error.Canceled => return error.Canceled,
+        else => {
+            if (req.connection) |conn| {
+                if (conn.stream_reader.err) |err2| {
+                    shared.logger.debug("err2: {t}", .{err2});
+
+                    switch (err2) {
+                        error.Canceled => return error.Canceled,
+                        else => {},
+                    }
+                }
             }
-        }
+        },
     }
 
     return error.ResponseReceiveHeadError;
