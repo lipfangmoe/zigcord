@@ -226,6 +226,7 @@ pub fn beginMultipartRequestWithAuditLogReason(
 
 /// Sends a request to the Discord REST API with the credentials stored in this context
 pub fn request(self: *RestClient, comptime ResponseT: type, method: std.http.Method, url: std.Uri) RequestError!Result(ResponseT) {
+    // this retry logic will no longer be needed after 0.18.0: https://codeberg.org/ziglang/zig/issues/37195
     var retries: u8 = 0;
     while (retries < 5) : (retries += 1) {
         return self.request_internal(ResponseT, method, url) catch |err| switch (err) {
@@ -253,6 +254,7 @@ fn request_internal(self: *RestClient, comptime ResponseT: type, method: std.htt
 
 /// Sends a request to the Discord REST API with the credentials stored in this context
 pub fn requestWithAuditLogReason(self: *RestClient, comptime ResponseT: type, method: std.http.Method, url: std.Uri, audit_log_reason: ?[]const u8) RequestError!Result(ResponseT) {
+    // this retry logic will no longer be needed after 0.18.0: https://codeberg.org/ziglang/zig/issues/37195
     var retries: u8 = 0;
     while (retries < 5) : (retries += 1) {
         return self.requestWithAuditLogReason_internal(ResponseT, method, url, audit_log_reason) catch |err| switch (err) {
@@ -282,6 +284,7 @@ fn requestWithAuditLogReason_internal(self: *RestClient, comptime ResponseT: typ
 
 /// Sends a request (with a body) to the Discord REST API with the credentials stored in this context.
 pub fn requestWithBody(self: *RestClient, comptime ResponseT: type, method: std.http.Method, url: std.Uri, body: *std.Io.Reader, content_type: []const u8, transfer_encoding: std.http.Client.Request.TransferEncoding) RequestError!Result(ResponseT) {
+    // this retry logic will no longer be needed after 0.18.0: https://codeberg.org/ziglang/zig/issues/37195
     var retries: u8 = 0;
     while (retries < 5) : (retries += 1) {
         return self.requestWithBody_internal(ResponseT, method, url, body, content_type, transfer_encoding) catch |err| switch (err) {
@@ -304,6 +307,7 @@ fn requestWithBody_internal(self: *RestClient, comptime ResponseT: type, method:
 
 /// Sends a request (with a body) to the Discord REST API with the credentials stored in this context.
 pub fn requestWithBodyAndAuditLogReason(self: *RestClient, comptime ResponseT: type, method: std.http.Method, url: std.Uri, body: *std.Io.Reader, content_type: []const u8, transfer_encoding: std.http.Client.Request.TransferEncoding, audit_log_reason: ?[]const u8) RequestError!Result(ResponseT) { // this retry logic will no longer be needed after 0.18.0: https://codeberg.org/ziglang/zig/issues/37195
+    // this retry logic will no longer be needed after 0.18.0: https://codeberg.org/ziglang/zig/issues/37195
     var retries: u8 = 0;
     while (retries < 5) : (retries += 1) {
         return self.requestWithBodyAndAuditLogReason_internal(ResponseT, method, url, body, content_type, transfer_encoding, audit_log_reason) catch |err| switch (err) {
@@ -367,6 +371,7 @@ pub fn requestWithJsonBodyAndAuditLogReason(
     stringify_options: std.json.Stringify.Options,
     audit_log_reason: ?[]const u8,
 ) JsonRequestError!Result(ResponseT) {
+    // this retry logic will no longer be needed after 0.18.0: https://codeberg.org/ziglang/zig/issues/37195
     var retries: u8 = 0;
     while (retries < 5) : (retries += 1) {
         return self.requestWithJsonBodyAndAuditLogReason_internal(ResponseT, method, url, body, stringify_options, audit_log_reason) catch |err| switch (err) {
