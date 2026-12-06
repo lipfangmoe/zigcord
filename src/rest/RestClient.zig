@@ -145,6 +145,8 @@ fn handleResponse(
             if (ResponseT != void) {
                 if (std.json.parseFromValueLeaky(ResponseT, arena.allocator(), weak_value, .{ .ignore_unknown_fields = true })) |value| {
                     return .{ .gpa = gpa, .arena = arena, .status = status, .raw = weak_value, .value = .{ .ok = value } };
+                } else |_| if (std.json.parseFromValueLeaky(DiscordError, arena.allocator(), weak_value, .{ .ignore_unknown_fields = true })) |value| {
+                    return .{ .gpa = gpa, .arena = arena, .status = status, .raw = weak_value, .value = .{ .discord_err = value } };
                 } else |_| {
                     return .{ .gpa = gpa, .arena = arena, .status = status, .raw = weak_value, .value = .json_err };
                 }
@@ -539,8 +541,8 @@ fn isContainer(comptime T: type) bool {
 }
 
 pub const DiscordError = struct {
-    code: Code = .general_error,
-    message: []const u8 = "unknown message",
+    code: Code,
+    message: []const u8,
     errors: std.json.Value = .null,
     other_fields: std.json.ArrayHashMap(std.json.Value) = .{},
 
@@ -574,7 +576,10 @@ pub const DiscordError = struct {
             return error.UnexpectedToken;
         }
 
-        var discord_error = DiscordError{};
+        var discord_error: DiscordError = .{ .code = undefined, .message = undefined };
+
+        var code_set = false;
+        var message_set = false;
 
         while (true) {
             const token = try source.nextAlloc(alloc, options.allocate.?);
@@ -582,8 +587,10 @@ pub const DiscordError = struct {
                 inline .string, .allocated_string => |k| {
                     if (std.mem.eql(u8, k, "code")) {
                         discord_error.code = try std.json.innerParse(Code, alloc, source, options);
+                        code_set = true;
                     } else if (std.mem.eql(u8, k, "message")) {
                         discord_error.message = try std.json.innerParse([]const u8, alloc, source, options);
+                        message_set = true;
                     } else if (std.mem.eql(u8, k, "errors")) {
                         discord_error.errors = try std.json.innerParse(std.json.Value, alloc, source, options);
                     } else {
@@ -595,26 +602,51 @@ pub const DiscordError = struct {
             }
         }
 
+        if (!code_set) {
+            return error.MissingField;
+        }
+        if (!message_set) {
+            return error.MissingField;
+        }
+
         return discord_error;
     }
 
-    pub fn jsonParseFromValue(alloc: std.mem.Allocator, source: std.json.Value, options: std.json.ParseOptions) !DiscordError {
+    pub fn jsonParseFromValue(arena: std.mem.Allocator, source: std.json.Value, options: std.json.ParseOptions) !DiscordError {
         const obj = switch (source) {
             .object => |obj| obj,
             else => return error.UnexpectedToken,
         };
-        var discord_error = DiscordError{};
+
+        const code: ErrorCode = switch (obj.get("code") orelse return error.MissingField) {
+            .integer => |i| @fromBackingInt(@bitCast(i)),
+            else => return error.UnexpectedToken,
+        };
+        const message: []const u8 = switch (obj.get("message") orelse return error.MissingField) {
+            .string => |s| s,
+            else => return error.UnexpectedToken,
+        };
+
+        var discord_error: DiscordError = .{ .code = code, .message = message };
+
+        if (obj.get("errors")) |errors| {
+            discord_error.errors = errors;
+        }
+
         var json_fields = obj.iterator();
         while (json_fields.next()) |json_field| {
-            if (std.mem.eql(u8, json_field.key_ptr.*, "code")) {
-                discord_error.code = try std.json.innerParseFromValue(Code, alloc, source, options);
-            } else if (std.mem.eql(u8, json_field.key_ptr.*, "message")) {
-                discord_error.message = try std.json.innerParseFromValue([]const u8, alloc, source, options);
-            } else if (std.mem.eql(u8, json_field.key_ptr.*, "errors")) {
-                discord_error.errors = try std.json.innerParseFromValue(std.json.Value, alloc, source, options);
-            } else {
-                try discord_error.other_fields.map.put(alloc, json_field.key_ptr.*, try std.json.innerParseFromValue(std.json.Value, alloc, source, options));
+            const key = json_field.key_ptr.*;
+            if (std.mem.eql(u8, key, "code")) {
+                continue;
             }
+            if (std.mem.eql(u8, key, "message")) {
+                continue;
+            }
+            if (std.mem.eql(u8, key, "errors")) {
+                continue;
+            }
+
+            try discord_error.other_fields.map.put(arena, json_field.key_ptr.*, try std.json.innerParseFromValue(std.json.Value, arena, source, options));
         }
         return discord_error;
     }
@@ -714,6 +746,47 @@ test "requestWithJsonBody stringifies struct request body" {
     try testing.expectEqualJsonValues(expected_raw_value, result.raw.?);
     try std.testing.expectEqualStrings("some string", value.str);
     try std.testing.expectEqual(123, value.num);
+}
+
+test "requestWithJsonBody discord error in response" {
+    const gpa = std.testing.allocator;
+    const io = std.testing.io;
+
+    var server: testing.TestServer = try .init(gpa, io);
+    defer server.deinit(gpa, io);
+
+    const body =
+        \\{"code":0,"message":"general error"}
+    ;
+    const expected_request_body =
+        \\{"str":"lol lmao","num":42}
+    ;
+
+    try server.queueResponse(io, .{
+        .expected_request_method = .POST,
+        .expected_request_path = "/api/v10/lol",
+        .expected_request_body = expected_request_body,
+        .body = body,
+    });
+
+    var client = init(io, gpa, .{ .bot = "sometoken" });
+    defer client.deinit();
+
+    const url = try server.url(gpa, "/api/v10/lol");
+    defer gpa.free(url);
+    const uri: std.Uri = try .parse(url);
+
+    const obj = SomeJsonObj{
+        .str = "lol lmao",
+        .num = 42,
+    };
+
+    const response = try client.requestWithJsonBody(SomeJsonObj, .POST, uri, obj, .{ .emit_null_optional_fields = true });
+    defer response.deinit();
+
+    try std.testing.expectEqualStrings("discord_err", @tagName(response.value));
+    try std.testing.expectEqual(.general_error, response.value.discord_err.code);
+    try std.testing.expectEqualStrings("general error", response.value.discord_err.message);
 }
 
 test "requestWithJsonBody jsonError in response" {

@@ -1,3 +1,5 @@
+const jconfig = @import("jconfig");
+
 // generated with the following javascript on `https://discord.com/developers/docs/topics/opcodes-and-status-codes#http`
 // let str = "";
 // for (const rowElem of document.querySelectorAll('#json-json-error-codes + h6 + div[data-table-wrapper="true"] > div > table:first-of-type > tbody > tr')) {
@@ -256,4 +258,6 @@ pub const ErrorCode = enum(u64) {
     your_client_secret_is_invalid_double_check_what_you_are_sending_or_regenerate_your_client_secret = 530007,
 
     _,
+
+    pub const jsonStringify = jconfig.stringifyEnumAsInt;
 };
