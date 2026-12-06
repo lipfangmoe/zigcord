@@ -145,8 +145,6 @@ fn handleResponse(
             if (ResponseT != void) {
                 if (std.json.parseFromValueLeaky(ResponseT, arena.allocator(), weak_value, .{ .ignore_unknown_fields = true })) |value| {
                     return .{ .gpa = gpa, .arena = arena, .status = status, .raw = weak_value, .value = .{ .ok = value } };
-                } else |_| if (std.json.parseFromValueLeaky(DiscordError, arena.allocator(), weak_value, .{ .ignore_unknown_fields = true })) |value| {
-                    return .{ .gpa = gpa, .arena = arena, .status = status, .raw = weak_value, .value = .{ .discord_err = value } };
                 } else |_| {
                     return .{ .gpa = gpa, .arena = arena, .status = status, .raw = weak_value, .value = .json_err };
                 }
@@ -253,7 +251,7 @@ pub fn requestWithAuditLogReason(self: *RestClient, comptime ResponseT: type, me
     defer http_request.deinit();
 
     http_request.sendBodiless() catch |err| switch (err) {
-        error.WriteFailed => return reduceSendRequestError(&http_request),
+        error.WriteFailed => return reduceSendRequestError(&http_request, err),
     };
     var response = http_request.receiveHead(&.{}) catch |err| return reduceReceiveHeadError(&http_request, err);
 
@@ -268,9 +266,7 @@ pub fn requestWithBody(self: *RestClient, comptime ResponseT: type, method: std.
     var http_request = try self.setupRequest(&buf, method, url, transfer_encoding, .{ .content_type = .{ .override = content_type } }, null);
     defer http_request.deinit();
 
-    http_request.sendBodyComplete(body) catch |err| switch (err) {
-        error.WriteFailed => return reduceSendRequestError(&http_request),
-    };
+    http_request.sendBodyComplete(body) catch |err| return reduceSendRequestError(&http_request, err);
     var response = http_request.receiveHead(&.{}) catch |err| return reduceReceiveHeadError(&http_request, err);
 
     return try handleResponse(self.allocator, self.config, ResponseT, &response);
@@ -287,9 +283,7 @@ pub fn requestWithBodyAndAuditLogReason(self: *RestClient, comptime ResponseT: t
     var http_request = try self.setupRequest(&buf, method, url, transfer_encoding, .{ .content_type = .{ .override = content_type } }, extra_headers);
     defer http_request.deinit();
 
-    http_request.sendBodyComplete(body) catch |err| switch (err) {
-        error.WriteFailed => return reduceSendRequestError(&http_request),
-    };
+    http_request.sendBodyComplete(body) catch |err| return reduceSendRequestError(&http_request, err);
     var response = http_request.receiveHead(&.{}) catch |err| return reduceReceiveHeadError(&http_request, err);
 
     return try handleResponse(self.allocator, self.config, ResponseT, &response);
@@ -333,7 +327,7 @@ pub fn requestWithJsonBodyAndAuditLogReason(
     defer http_request.deinit();
 
     http_request.sendBodyComplete(stringified_body) catch |err| switch (err) {
-        error.WriteFailed => return reduceSendRequestError(&http_request),
+        error.WriteFailed => return reduceSendRequestError(&http_request, err),
     };
     var response = http_request.receiveHead(&.{}) catch |err| return reduceReceiveHeadError(&http_request, err);
 
@@ -663,12 +657,12 @@ test "request parses response body" {
     ;
 
     const expected_request_body = "";
-    try server.queueResponse(io, .{
+    try server.queueAction(io, .{ .respond = .{
         .expected_request_method = .GET,
         .expected_request_path = "/api/v10/lol",
         .expected_request_body = expected_request_body,
         .body = body,
-    });
+    } });
 
     var client = init(io, gpa, .{ .bot = "sometoken" });
     defer client.deinit();
@@ -701,12 +695,12 @@ test "requestWithJsonBody stringifies struct request body" {
     const expected_request_body =
         \\{"str":"lol lmao","num":42}
     ;
-    try server.queueResponse(io, .{
+    try server.queueAction(io, .{ .respond = .{
         .expected_request_method = .POST,
         .expected_request_path = "/api/v10/lol",
         .expected_request_body = expected_request_body,
         .body = body,
-    });
+    } });
 
     var client = init(io, gpa, .{ .bot = "sometoken" });
     defer client.deinit();
@@ -751,12 +745,13 @@ test "requestWithJsonBody discord error in response" {
         \\{"str":"lol lmao","num":42}
     ;
 
-    try server.queueResponse(io, .{
+    try server.queueAction(io, .{ .respond = .{
         .expected_request_method = .POST,
         .expected_request_path = "/api/v10/lol",
         .expected_request_body = expected_request_body,
+        .response_status = .bad_request,
         .body = body,
-    });
+    } });
 
     var client = init(io, gpa, .{ .bot = "sometoken" });
     defer client.deinit();
@@ -792,12 +787,12 @@ test "requestWithJsonBody jsonError in response" {
         \\{"str":"lol lmao","num":42}
     ;
 
-    try server.queueResponse(io, .{
+    try server.queueAction(io, .{ .respond = .{
         .expected_request_method = .POST,
         .expected_request_path = "/api/v10/lol",
         .expected_request_body = expected_request_body,
         .body = body,
-    });
+    } });
 
     var client = init(io, gpa, .{ .bot = "sometoken" });
     defer client.deinit();
@@ -827,7 +822,7 @@ test "requestWithJsonBody with non-json response" {
     defer server.deinit(gpa, io);
 
     const body = "this is not json";
-    try server.queueResponse(io, .{ .body = body });
+    try server.queueAction(io, .{ .respond = .{ .body = body } });
 
     var client = init(io, gpa, .{ .bot = "sometoken" });
     defer client.deinit();
@@ -855,7 +850,7 @@ test "request with non-json response (expected)" {
     defer server.deinit(gpa, io);
 
     const body = "this is a raw response body";
-    try server.queueResponse(io, .{ .body = body });
+    try server.queueAction(io, .{ .respond = .{ .body = body } });
 
     var client = init(io, gpa, .{ .bot = "sometoken" });
     defer client.deinit();
@@ -876,4 +871,44 @@ test "request with non-json response (expected)" {
     const expected_raw: ?std.json.Value = null;
     try std.testing.expectEqual(expected_raw, result.raw);
     try std.testing.expectEqualStrings("this is a raw response body", response.body);
+}
+
+test "using a pooled closed connection does not cause request to fail" {
+    const gpa = std.testing.allocator;
+    const io = std.testing.io;
+
+    var server: testing.TestServer = try .init(gpa, io);
+    defer server.deinit(gpa, io);
+
+    const body =
+        \\{"str":"some string","num":123}
+    ;
+
+    var client = init(io, gpa, .{ .bot = "sometoken" });
+    defer client.deinit();
+
+    const url = try server.url(gpa, "/api/v10/lol");
+    defer gpa.free(url);
+    const uri: std.Uri = try .parse(url);
+
+    // part 1: request successful
+    {
+        try server.queueAction(io, .{ .respond = .{ .body = body } });
+
+        const result = try client.request(SomeJsonObj, .GET, uri);
+        defer result.deinit();
+        _ = try result.expectOk("");
+    }
+
+    // server to close the connection
+    try server.queueAction(io, .close_connection);
+
+    // part 2: request should still be successful
+    {
+        try server.queueAction(io, .{ .respond = .{ .body = body } });
+
+        const result = try client.request(SomeJsonObj, .GET, uri);
+        defer result.deinit();
+        _ = try result.expectOk("");
+    }
 }
