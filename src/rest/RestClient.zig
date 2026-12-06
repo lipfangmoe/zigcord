@@ -35,9 +35,11 @@ pub fn initWithConfig(io: std.Io, allocator: std.mem.Allocator, auth: Authorizat
     };
 }
 
-pub const BeginRequestError = error{ OutOfMemory, Canceled, Retry, OpenError, RequestSendBodyError };
-pub const WaitForResponseError = error{ OutOfMemory, Canceled, Retry, RequestFinishError, ResponseReceiveHeadError, ResponseReadError, ResponseJsonParseError };
-pub const RequestError = BeginRequestError || WaitForResponseError;
+const Retryable = error{Retry};
+pub const BeginRequestError = error{ OutOfMemory, Canceled, OpenError, RequestSendBodyError };
+pub const WaitForResponseError = error{ OutOfMemory, Canceled, RequestFinishError, ResponseReceiveHeadError, ResponseReadError, ResponseJsonParseError };
+pub const RequestError = error{RetryFailed} || BeginRequestError || WaitForResponseError;
+pub const JsonRequestError = RequestError || error{RequestJsonStringifyError};
 
 fn setupRequest(
     self: *RestClient,
@@ -224,6 +226,16 @@ pub fn beginMultipartRequestWithAuditLogReason(
 
 /// Sends a request to the Discord REST API with the credentials stored in this context
 pub fn request(self: *RestClient, comptime ResponseT: type, method: std.http.Method, url: std.Uri) RequestError!Result(ResponseT) {
+    var retries: u8 = 0;
+    while (retries < 5) : (retries += 1) {
+        return self.request_internal(ResponseT, method, url) catch |err| switch (err) {
+            error.Retry => continue,
+            else => |e| return e,
+        };
+    }
+    return error.RetryFailed;
+}
+fn request_internal(self: *RestClient, comptime ResponseT: type, method: std.http.Method, url: std.Uri) (Retryable || RequestError)!Result(ResponseT) {
     var buf: [200]u8 = undefined;
     var http_request = try self.setupRequest(&buf, method, url, .none, null, null);
     defer http_request.deinit();
@@ -241,6 +253,16 @@ pub fn request(self: *RestClient, comptime ResponseT: type, method: std.http.Met
 
 /// Sends a request to the Discord REST API with the credentials stored in this context
 pub fn requestWithAuditLogReason(self: *RestClient, comptime ResponseT: type, method: std.http.Method, url: std.Uri, audit_log_reason: ?[]const u8) RequestError!Result(ResponseT) {
+    var retries: u8 = 0;
+    while (retries < 5) : (retries += 1) {
+        return self.requestWithAuditLogReason_internal(ResponseT, method, url, audit_log_reason) catch |err| switch (err) {
+            error.Retry => continue,
+            else => |e| return e,
+        };
+    }
+    return error.RetryFailed;
+}
+fn requestWithAuditLogReason_internal(self: *RestClient, comptime ResponseT: type, method: std.http.Method, url: std.Uri, audit_log_reason: ?[]const u8) (Retryable || RequestError)!Result(ResponseT) {
     const extra_headers: []const std.http.Header = if (audit_log_reason) |reason|
         &.{std.http.Header{ .name = "X-Audit-Log-Reason", .value = reason }}
     else
@@ -258,10 +280,18 @@ pub fn requestWithAuditLogReason(self: *RestClient, comptime ResponseT: type, me
     return try handleResponse(self.allocator, self.config, ResponseT, &response);
 }
 
-pub const JsonRequestError = BeginRequestError || WaitForResponseError || error{RequestJsonStringifyError};
-
 /// Sends a request (with a body) to the Discord REST API with the credentials stored in this context.
 pub fn requestWithBody(self: *RestClient, comptime ResponseT: type, method: std.http.Method, url: std.Uri, body: *std.Io.Reader, content_type: []const u8, transfer_encoding: std.http.Client.Request.TransferEncoding) RequestError!Result(ResponseT) {
+    var retries: u8 = 0;
+    while (retries < 5) : (retries += 1) {
+        return self.requestWithBody_internal(ResponseT, method, url, body, content_type, transfer_encoding) catch |err| switch (err) {
+            error.Retry => continue,
+            else => |e| return e,
+        };
+    }
+    return error.RetryFailed;
+}
+fn requestWithBody_internal(self: *RestClient, comptime ResponseT: type, method: std.http.Method, url: std.Uri, body: *std.Io.Reader, content_type: []const u8, transfer_encoding: std.http.Client.Request.TransferEncoding) (Retryable || RequestError)!Result(ResponseT) {
     var buf: [200]u8 = undefined;
     var http_request = try self.setupRequest(&buf, method, url, transfer_encoding, .{ .content_type = .{ .override = content_type } }, null);
     defer http_request.deinit();
@@ -273,7 +303,18 @@ pub fn requestWithBody(self: *RestClient, comptime ResponseT: type, method: std.
 }
 
 /// Sends a request (with a body) to the Discord REST API with the credentials stored in this context.
-pub fn requestWithBodyAndAuditLogReason(self: *RestClient, comptime ResponseT: type, method: std.http.Method, url: std.Uri, body: *std.Io.Reader, content_type: []const u8, transfer_encoding: std.http.Client.Request.TransferEncoding, audit_log_reason: ?[]const u8) RequestError!Result(ResponseT) {
+pub fn requestWithBodyAndAuditLogReason(self: *RestClient, comptime ResponseT: type, method: std.http.Method, url: std.Uri, body: *std.Io.Reader, content_type: []const u8, transfer_encoding: std.http.Client.Request.TransferEncoding, audit_log_reason: ?[]const u8) RequestError!Result(ResponseT) { // this retry logic will no longer be needed after 0.18.0: https://codeberg.org/ziglang/zig/issues/37195
+    var retries: u8 = 0;
+    while (retries < 5) : (retries += 1) {
+        return self.requestWithBodyAndAuditLogReason_internal(ResponseT, method, url, body, content_type, transfer_encoding, audit_log_reason) catch |err| switch (err) {
+            error.Retry => continue,
+            else => |e| return e,
+        };
+    }
+    return error.RetryFailed;
+}
+
+fn requestWithBodyAndAuditLogReason_internal(self: *RestClient, comptime ResponseT: type, method: std.http.Method, url: std.Uri, body: *std.Io.Reader, content_type: []const u8, transfer_encoding: std.http.Client.Request.TransferEncoding, audit_log_reason: ?[]const u8) (Retryable || RequestError)!Result(ResponseT) {
     const extra_headers: []const std.http.Header = if (audit_log_reason) |reason|
         &.{std.http.Header{ .name = "X-Audit-Log-Reason", .value = reason }}
     else
@@ -291,6 +332,18 @@ pub fn requestWithBodyAndAuditLogReason(self: *RestClient, comptime ResponseT: t
 
 /// Sends a request (with a body) to the Discord REST API with the credentials stored in this context.
 pub fn requestWithJsonBody(self: *RestClient, comptime ResponseT: type, method: std.http.Method, url: std.Uri, body: anytype, stringify_options: std.json.Stringify.Options) JsonRequestError!Result(ResponseT) {
+    // this retry logic will no longer be needed after 0.18.0: https://codeberg.org/ziglang/zig/issues/37195
+    var retries: u8 = 0;
+    while (retries < 5) : (retries += 1) {
+        return self.requestWithJsonBody_internal(ResponseT, method, url, body, stringify_options) catch |err| switch (err) {
+            error.Retry => continue,
+            else => |e| return e,
+        };
+    }
+    return error.RetryFailed;
+}
+
+fn requestWithJsonBody_internal(self: *RestClient, comptime ResponseT: type, method: std.http.Method, url: std.Uri, body: anytype, stringify_options: std.json.Stringify.Options) (Retryable || JsonRequestError)!Result(ResponseT) {
     const stringified_body = std.json.Stringify.valueAlloc(self.allocator, body, stringify_options) catch return error.RequestJsonStringifyError;
     defer self.allocator.free(stringified_body);
 
@@ -314,6 +367,25 @@ pub fn requestWithJsonBodyAndAuditLogReason(
     stringify_options: std.json.Stringify.Options,
     audit_log_reason: ?[]const u8,
 ) JsonRequestError!Result(ResponseT) {
+    var retries: u8 = 0;
+    while (retries < 5) : (retries += 1) {
+        return self.requestWithJsonBodyAndAuditLogReason_internal(ResponseT, method, url, body, stringify_options, audit_log_reason) catch |err| switch (err) {
+            error.Retry => continue,
+            else => |e| return e,
+        };
+    }
+    return error.RetryFailed;
+}
+
+fn requestWithJsonBodyAndAuditLogReason_internal(
+    self: *RestClient,
+    comptime ResponseT: type,
+    method: std.http.Method,
+    url: std.Uri,
+    body: anytype,
+    stringify_options: std.json.Stringify.Options,
+    audit_log_reason: ?[]const u8,
+) (Retryable || JsonRequestError)!Result(ResponseT) {
     const extra_headers: []const std.http.Header = if (audit_log_reason) |reason|
         &.{std.http.Header{ .name = "X-Audit-Log-Reason", .value = reason }}
     else
@@ -372,7 +444,7 @@ fn reduceJsonParseError(err: RawJsonParseError) WaitForResponseError {
     }
 }
 
-fn reduceSendRequestError(req: *const std.http.Client.Request, err: std.Io.Writer.Error) BeginRequestError {
+fn reduceSendRequestError(req: *const std.http.Client.Request, err: std.Io.Writer.Error) (Retryable || BeginRequestError) {
     switch (err) {
         error.WriteFailed => {
             // try to forward a `error.Canceled` if possible
@@ -380,7 +452,6 @@ fn reduceSendRequestError(req: *const std.http.Client.Request, err: std.Io.Write
                 if (conn.stream_writer.err) |err2| {
                     switch (err2) {
                         error.Canceled => return error.Canceled,
-                        error.ConnectionRefused, error.ConnectionResetByPeer, error.ConnectionTimedOut => return error.Retry,
                         else => {},
                     }
                 }
@@ -391,7 +462,7 @@ fn reduceSendRequestError(req: *const std.http.Client.Request, err: std.Io.Write
     return error.RequestSendBodyError;
 }
 
-fn reduceReceiveHeadError(req: *const std.http.Client.Request, err: std.http.Client.Request.ReceiveHeadError) WaitForResponseError {
+fn reduceReceiveHeadError(req: *const std.http.Client.Request, err: std.http.Client.Request.ReceiveHeadError) (Retryable || WaitForResponseError) {
     shared.logger.debug("err: {t}", .{err});
     switch (err) {
         error.HttpConnectionClosing => return error.Retry,
