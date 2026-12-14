@@ -1,4 +1,4 @@
-# main (pending changes)
+# v0.18.0
 
 this version contains major breaking changes that affect everyone. these breaking changes should be easy to fix.
 
