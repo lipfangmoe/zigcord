@@ -128,6 +128,8 @@ pub const Partial = struct {
     resolved: ?model.interaction.ResolvedData = null,
     poll: ?model.Poll = null,
     call: ?Call = null,
+    shared_client_theme: ?SharedClientTheme = null,
+    actor: ?model.User = null,
 
     pub const jsonStringify = jconfig.stringifyWithOmit;
 
@@ -565,6 +567,25 @@ pub const AllowedMentions = struct {
         users,
         everyone,
     };
+};
+
+pub const SharedClientTheme = struct {
+    colors: []const []const u8,
+    gradient_angle: u10,
+    base_mix: u7,
+    base_theme: jconfig.Omittable(BaseTheme) = .omit,
+
+    pub const jsonStringify = jconfig.stringifyWithOmit;
+};
+
+pub const BaseTheme = enum(u5) {
+    unset,
+    dark,
+    light,
+    darker,
+    midnight,
+
+    pub const jsonStringify = jconfig.stringifyEnumAsInt;
 };
 
 test "poll result" {

@@ -1,3 +1,10 @@
+# main (pending changes)
+
+this release does not yet contain any breaking changes
+
+* Added `shared_client_theme` to Message
+* Added `actor` to Message
+
 # v0.18.0
 
 this version contains major breaking changes that affect everyone. these breaking changes should be easy to fix.
